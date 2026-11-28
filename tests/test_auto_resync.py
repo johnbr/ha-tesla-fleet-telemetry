@@ -151,9 +151,15 @@ def services() -> Any:
 class FakeApi:
     """Just the two calls the resync makes."""
 
-    def __init__(self, reported: dict | None = None, error: Exception | None = None):
+    def __init__(
+        self,
+        reported: dict | None = None,
+        error: Exception | None = None,
+        push_result: dict | None = None,
+    ):
         self.reported = reported
         self.error = error
+        self.push_result = push_result
         self.get_calls = 0
         self.pushed: list[tuple[str, Any]] = []
 
@@ -165,7 +171,7 @@ class FakeApi:
 
     async def set_fleet_telemetry_config(self, vin: str, config: Any) -> dict:
         self.pushed.append((vin, config))
-        return {"ok": True}
+        return self.push_result if self.push_result is not None else {"ok": True}
 
 
 class Entry:
@@ -467,3 +473,100 @@ class TestRenewingWhenTheReadFails:
         run(services, monkeypatch, entry, api)
 
         assert api.pushed == []
+
+
+def skipped(*reasons: str) -> dict:
+    """A push response with ``VIN`` under ``skipped_vehicles``."""
+    return {"updated_vehicles": 0, "skipped_vehicles": {r: [VIN] for r in reasons}}
+
+
+class TestASkippedPushIsNotASync:
+    """Tesla answers a push it will not apply (``missing_key`` before the key
+    is paired) with a 200 listing the VIN under ``skipped_vehicles``. That must
+    not stamp ``last_sync_at``, or the next try waits a week on the stamp."""
+
+    def test_a_skipped_renewal_is_flagged_not_stamped(
+        self,
+        services: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        stale = int(time.time()) - 8 * DAY
+        entry = Entry(last_sync_at=stale, partner_domain="example.com")
+        api = FakeApi({}, push_result=skipped("missing_key"))
+        with caplog.at_level(logging.INFO, logger=services.__name__):
+            run(services, monkeypatch, entry, api)
+
+        assert len(api.pushed) == 1
+        assert entry.data["last_sync_at"] == stale
+        assert entry.data["push_skipped"] == ["missing_key"]
+        assert "https://tesla.com/_ak/example.com" in caplog.text
+        assert "auto-resync ok" not in caplog.text
+
+    def test_a_flagged_push_is_retried_on_the_next_check(
+        self, services: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A fresh stamp and a car reporting nothing would otherwise be left
+        # alone for a week.
+        entry = Entry(
+            last_sync_at=int(time.time()) - DAY, push_skipped=["missing_key"]
+        )
+        api = FakeApi({})
+        run(services, monkeypatch, entry, api)
+
+        assert len(api.pushed) == 1
+        assert api.get_calls == 0, "nothing of ours on the car to judge by"
+        assert "push_skipped" not in entry.data
+        assert entry.data["last_sync_at"] > int(time.time()) - 60
+
+    def test_a_flagged_push_without_a_stamp_is_retried(
+        self, services: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A bootstrap Tesla skipped leaves no stamp at all.
+        entry = Entry(push_skipped=["missing_key"])
+        api = FakeApi({})
+        run(services, monkeypatch, entry, api)
+
+        assert len(api.pushed) == 1
+        assert "push_skipped" not in entry.data
+        assert entry.data["last_sync_at"]
+
+    def test_a_retry_tesla_skips_again_stays_flagged(
+        self, services: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = Entry(push_skipped=["missing_key"])
+        api = FakeApi({}, push_result=skipped("missing_key"))
+        run(services, monkeypatch, entry, api)
+
+        assert len(api.pushed) == 1
+        assert entry.data["push_skipped"] == ["missing_key"]
+        assert "last_sync_at" not in entry.data
+
+    def test_a_failed_retry_stays_flagged(
+        self,
+        services: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        entry = Entry(push_skipped=["missing_key"])
+        api = FakeApi({})
+
+        async def boom(vin: str, config: Any) -> dict:
+            raise RuntimeError("Tesla said no")
+
+        monkeypatch.setattr(api, "set_fleet_telemetry_config", boom)
+        with caplog.at_level(logging.WARNING, logger=services.__name__):
+            run(services, monkeypatch, entry, api)
+
+        assert entry.data["push_skipped"] == ["missing_key"]
+        assert "retry of the skipped push failed" in caplog.text
+
+    def test_another_vins_skip_is_ignored(self, services: Any) -> None:
+        entry = Entry()
+        hass = Hass(entry)
+        reasons = services._record_push(
+            hass, entry, {"skipped_vehicles": {"missing_key": ["OTHERVIN"]}}
+        )
+
+        assert reasons == []
+        assert entry.data["last_sync_at"]

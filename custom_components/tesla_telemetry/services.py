@@ -64,6 +64,7 @@ from .const import (
     CONF_PARTNER_DOMAIN,
     CONF_PORT,
     CONF_PRIVATE_KEY_PEM,
+    CONF_PUSH_SKIPPED,
     CONF_VIN,
     DEFAULT_ALLOW_VEHICLE_COMMANDS,
     DOMAIN,
@@ -78,7 +79,13 @@ from .models import (
     runtime_data_if_available,
 )
 from .signals import resolve_effective_intervals
-from .tesla_api import TelemetryConfig, TelemetryFieldConfig, TeslaApi, TeslaApiError
+from .tesla_api import (
+    TelemetryConfig,
+    TelemetryFieldConfig,
+    TeslaApi,
+    TeslaApiError,
+    _skipped_reasons,
+)
 from .tls_ca import DEFAULT_CA_BUNDLE_PEM
 
 _LOGGER = logging.getLogger(__name__)
@@ -267,11 +274,39 @@ def _build_telemetry_config(entry: ConfigEntry, ca_pem: str) -> TelemetryConfig:
     )
 
 
-def _stamp_last_sync(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Record the unix timestamp of a successful telemetry config push.
-    Survives restarts so auto-resync can decide whether to fire."""
-    new_data = {**entry.data, CONF_LAST_SYNC_AT: int(time.time())}
-    hass.config_entries.async_update_entry(entry, data=new_data)
+def _record_push(
+    hass: HomeAssistant, entry: ConfigEntry, response: dict[str, Any]
+) -> list[str]:
+    """Record the outcome of a telemetry config push; returns the reasons
+    Tesla skipped the VIN, empty when it took the config.
+
+    Tesla answers a push it will not apply with a 200 that lists the VIN under
+    ``skipped_vehicles`` — ``missing_key`` until the owner approves the partner
+    key. That is not a sync: stamping it would leave the daily check waiting a
+    week on the stamp before trying again. A skipped push is remembered under
+    ``push_skipped`` instead, which makes the daily check retry it, and the
+    stamp is left alone. A push Tesla took stamps ``last_sync_at`` (it survives
+    restarts so auto-resync can decide whether to fire) and clears the flag.
+    """
+    vin = entry.data[CONF_VIN]
+    reasons = _skipped_reasons(response or {}, vin)
+    data = dict(entry.data)
+    if reasons:
+        data[CONF_PUSH_SKIPPED] = reasons
+        if "missing_key" in reasons:
+            _LOGGER.warning(
+                "tesla_telemetry: vin=%s has not paired the partner key — "
+                "approve it at https://tesla.com/_ak/%s in the Tesla app; the "
+                "push is retried daily, or run resync_telemetry_config once "
+                "it is approved",
+                vin,
+                entry.data.get(CONF_PARTNER_DOMAIN),
+            )
+    else:
+        data.pop(CONF_PUSH_SKIPPED, None)
+        data[CONF_LAST_SYNC_AT] = int(time.time())
+    hass.config_entries.async_update_entry(entry, data=data)
+    return reasons
 
 
 async def _bootstrap_handler(call: ServiceCall) -> ServiceResponse:
@@ -302,7 +337,7 @@ async def _bootstrap_handler(call: ServiceCall) -> ServiceResponse:
     response["telemetry_config"] = await _tesla_call(
         api.set_fleet_telemetry_config(entry.data[CONF_VIN], cfg)
     )
-    _stamp_last_sync(hass, entry)
+    _record_push(hass, entry, response["telemetry_config"])
     _LOGGER.info(
         "tesla_telemetry: bootstrap completed for vin=%s — %s",
         entry.data[CONF_VIN],
@@ -320,7 +355,7 @@ async def _resync_handler(call: ServiceCall) -> ServiceResponse:
     response = await _tesla_call(
         api.set_fleet_telemetry_config(entry.data[CONF_VIN], cfg)
     )
-    _stamp_last_sync(hass, entry)
+    _record_push(hass, entry, response)
     _LOGGER.info(
         "tesla_telemetry: resync completed for vin=%s — %s",
         entry.data[CONF_VIN],
@@ -382,7 +417,7 @@ async def _set_interval_preset_handler(call: ServiceCall) -> ServiceResponse:
     except HomeAssistantError:
         runtime.pushed_intervals = previous_pushed
         raise
-    _stamp_last_sync(hass, entry)
+    _record_push(hass, entry, response)
     intervals = _resolve_intervals(entry)
     _LOGGER.info(
         "tesla_telemetry: interval preset=%s applied for vin=%s — %s",
@@ -596,6 +631,30 @@ def _exp_seconds(value: Any) -> int | None:
     return int(value / 1000) if value > 100_000_000_000 else int(value)
 
 
+async def _retry_skipped_push(
+    hass: HomeAssistant, entry: ConfigEntry, api: TeslaApi
+) -> None:
+    """Re-push a config Tesla skipped last time (``push_skipped``)."""
+    vin = entry.data[CONF_VIN]
+    cfg = _build_telemetry_config(entry, DEFAULT_CA_BUNDLE_PEM.strip() + "\n")
+    try:
+        result = await api.set_fleet_telemetry_config(vin, cfg)
+    except Exception as err:  # noqa: BLE001 — never surface from a timer tick
+        _LOGGER.warning(
+            "tesla_telemetry: retry of the skipped push failed for vin=%s: %s",
+            vin,
+            err,
+        )
+        return
+    if not _record_push(hass, entry, result):
+        _LOGGER.info(
+            "tesla_telemetry: Tesla took the previously skipped push for "
+            "vin=%s: %s",
+            vin,
+            result,
+        )
+
+
 async def _auto_resync_if_due(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Re-push fleet_telemetry_config when the config the car holds is due to
     expire.
@@ -623,6 +682,12 @@ async def _auto_resync_if_due(hass: HomeAssistant, entry: ConfigEntry) -> None:
             entry.data[CONF_VIN],
             err,
         )
+        return
+
+    if entry.data.get(CONF_PUSH_SKIPPED):
+        # Tesla skipped our last push, so the car holds nothing of ours to
+        # judge by: retry it on every check until Tesla takes it.
+        await _retry_skipped_push(hass, entry, api)
         return
 
     remaining = None
@@ -710,7 +775,9 @@ async def _auto_resync_if_due(hass: HomeAssistant, entry: ConfigEntry) -> None:
             err,
         )
         return
-    _stamp_last_sync(hass, entry)
+    if _record_push(hass, entry, result):
+        # tesla_api already warned with the reasons; the flag retries it.
+        return
     _LOGGER.info(
         "tesla_telemetry: auto-resync ok for vin=%s%s: %s",
         entry.data[CONF_VIN],

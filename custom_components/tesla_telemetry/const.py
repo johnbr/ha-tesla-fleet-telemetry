@@ -454,6 +454,10 @@ TOKEN_REFRESH_LEEWAY = 60
 # within 7 days. `last_sync_at` lives in entry.data so it survives HA
 # restarts; it is only the fallback for a response without an `exp`.
 CONF_LAST_SYNC_AT = "last_sync_at"
+# Set when Tesla answered our last push with the VIN under `skipped_vehicles`
+# (e.g. `missing_key` before the virtual key is approved): the reasons, so the
+# daily check retries the push instead of treating it as a sync.
+CONF_PUSH_SKIPPED = "push_skipped"
 AUTO_RESYNC_CHECK_INTERVAL_SECONDS = 24 * 3600
 # Renew when the car's config has less than this left before `exp`…
 AUTO_RESYNC_RENEW_BEFORE_SECONDS = 7 * 24 * 3600

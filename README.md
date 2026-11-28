@@ -248,7 +248,8 @@ Assistant `config/custom_components/` directory and restart.)
    and the integration logs `Tesla accepted the telemetry config request but
    skipped vin=… (missing_key) — the vehicle will not stream`. Once the key is
    approved, run **`tesla_telemetry.resync_telemetry_config`** to push the
-   config again.
+   config again — or wait: a push Tesla skipped is retried at every daily
+   check until Tesla takes it.
 3. Run **`tesla_telemetry.get_telemetry_config`** and confirm `synced: true`
    in the response. Tesla's `synced` flag can lag several minutes behind a
    successful push.
