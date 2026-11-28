@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.15.0...v0.15.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* retry a telemetry config push Tesla skipped instead of stamping it as a sync ([#62](https://github.com/johnbr/ha-tesla-fleet-telemetry/issues/62)) ([bfc57e4](https://github.com/johnbr/ha-tesla-fleet-telemetry/commit/bfc57e4c9499ba90e14681fd03df50ca8bc2160b))
+
 ## [0.15.0](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.14.0...v0.15.0) (2026-11-06)
 
 
