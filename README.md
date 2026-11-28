@@ -453,6 +453,18 @@ expire. That is an inference from the hostname, so an entry you never
 bootstrapped will still take over a config that already points at your
 endpoint.
 
+## Authorizing Partner Key
+
+The integration fails to sync your config to the vehicle, you may need to authorize your new partner key. You cen verify this by issuing: **Settings >> Tools >> Actions >> tesla_telemetry.resync_telemetry.config**. If the response includes the following snippet, this is the issue.
+
+```yaml
+    missing_key:
+      - {vehicle vin}
+```
+
+You can resolve this by visiting `https://tesla.com/_ak/{{partner_domain}}` on your mobile device, which should automatically open the Tesla App. Follow the prompt to authorize the domain. 
+
+
 ## Troubleshooting
 
 * **`synced: false` for a long time.** Tesla's flag lags reality. If the nginx
