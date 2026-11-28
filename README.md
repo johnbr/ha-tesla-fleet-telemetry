@@ -234,10 +234,25 @@ Assistant `config/custom_components/` directory and restart.)
 
 1. Run the **`tesla_telemetry.bootstrap`** service once. It registers your
    partner domain with Tesla and pushes the initial telemetry configuration.
-2. Run **`tesla_telemetry.get_telemetry_config`** and confirm `synced: true`
+2. **Approve your key on the car.** A vehicle only accepts a telemetry config
+   signed by a key it has paired, so open
+   `https://tesla.com/_ak/<partner-domain>` on the phone signed in to the Tesla
+   app and approve the prompt it opens. Until you do, Tesla still answers the
+   push with success but lists the car as skipped:
+   ```yaml
+   telemetry_config:
+     skipped_vehicles:
+       missing_key:
+         - <VIN>
+   ```
+   and the integration logs `Tesla accepted the telemetry config request but
+   skipped vin=… (missing_key) — the vehicle will not stream`. Once the key is
+   approved, run **`tesla_telemetry.resync_telemetry_config`** to push the
+   config again.
+3. Run **`tesla_telemetry.get_telemetry_config`** and confirm `synced: true`
    in the response. Tesla's `synced` flag can lag several minutes behind a
    successful push.
-3. Wake the vehicle (open the Tesla app) and watch the nginx access log for
+4. Wake the vehicle (open the Tesla app) and watch the nginx access log for
    the telemetry vhost — a `Hermes/...` user agent connecting is the sign the
    car has picked up the configuration. Entities begin updating shortly after.
 
@@ -455,6 +470,12 @@ endpoint.
 
 ## Troubleshooting
 
+* **Everything looks fine but no signals arrive.** Check the
+  `bootstrap`/`resync_telemetry_config` response (run it from **Developer
+  tools → Actions**) or the log for `missing_key`: the car hasn't paired your
+  partner key. Approve it at `https://tesla.com/_ak/<partner-domain>` and
+  re-run `resync_telemetry_config` — see step 2 of
+  [Bootstrap and verify](#5-bootstrap-and-verify).
 * **`synced: false` for a long time.** Tesla's flag lags reality. If the nginx
   access log shows a `Hermes/...` connection, the car has the config.
 * **TLS handshake failures in the nginx error log.** The vehicle is rejecting
