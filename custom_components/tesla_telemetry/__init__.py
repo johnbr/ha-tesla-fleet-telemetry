@@ -226,7 +226,7 @@ async def _async_options_updated(
     if api is None:
         return
 
-    from .services import _build_telemetry_config, _stamp_last_sync
+    from .services import _build_telemetry_config, _record_push
     from .tls_ca import DEFAULT_CA_BUNDLE_PEM
 
     cfg = _build_telemetry_config(entry, DEFAULT_CA_BUNDLE_PEM.strip() + "\n")
@@ -240,7 +240,7 @@ async def _async_options_updated(
         )
         return
     runtime.pushed_intervals = new_intervals
-    _stamp_last_sync(hass, entry)
+    _record_push(hass, entry, result)
     _LOGGER.info(
         "tesla_telemetry: options change re-pushed telemetry config for "
         "vin=%s — %s",
