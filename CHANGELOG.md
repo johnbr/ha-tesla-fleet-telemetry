@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.15.1...v0.16.0) (2026-12-03)
+
+
+### Features
+
+* add ChargerVoltage and ChargeAmps to the Charging signals, off by default ([#64](https://github.com/johnbr/ha-tesla-fleet-telemetry/issues/64)) ([3a7fbdd](https://github.com/johnbr/ha-tesla-fleet-telemetry/commit/3a7fbdd5e5ab8842d24a77e2d6cc70173d63f42e))
+
 ## [0.15.1](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.15.0...v0.15.1) (2026-11-28)
 
 
