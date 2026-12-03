@@ -24,6 +24,8 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
     UnitOfEnergy,
     UnitOfLength,
     UnitOfPower,
@@ -44,7 +46,9 @@ from .const import (
     SIGNAL_AC_CHARGING_ENERGY_IN,
     SIGNAL_AC_CHARGING_POWER,
     SIGNAL_BATTERY_LEVEL,
+    SIGNAL_CHARGE_AMPS,
     SIGNAL_CHARGE_LIMIT_SOC,
+    SIGNAL_CHARGER_VOLTAGE,
     SIGNAL_CHARGING_CABLE_TYPE,
     SIGNAL_COUNT_FLUSH_INTERVAL_SECONDS,
     SIGNAL_DC_CHARGING_ENERGY_IN,
@@ -129,6 +133,8 @@ async def async_setup_entry(
             ChargingCableTypeSensor(coordinator),
             ChargeLimitSocSensor(coordinator),
             TimeToFullChargeSensor(coordinator),
+            ChargerVoltageSensor(coordinator),
+            ChargeAmpsSensor(coordinator),
             # Climate / cabin
             InsideTempSensor(coordinator),
             OutsideTempSensor(coordinator),
@@ -506,6 +512,29 @@ DcChargingPowerSensor = _scalar_sensor(
     unit=UnitOfPower.KILO_WATT,
     precision=1,
 )
+
+# Off by default (OFF_BY_DEFAULT_SIGNALS): unavailable until the signal is
+# given an interval in the options flow. The unique_id suffixes are the ones
+# these entities had before v0.4.0, so an install that had them gets its old
+# entity ids (and history) back.
+ChargerVoltageSensor = _scalar_sensor(
+    signal=SIGNAL_CHARGER_VOLTAGE,
+    suffix="charger_voltage_telemetry",
+    key="charger_voltage",
+    device_class=SensorDeviceClass.VOLTAGE,
+    unit=UnitOfElectricPotential.VOLT,
+    precision=0,
+)
+
+ChargeAmpsSensor = _scalar_sensor(
+    signal=SIGNAL_CHARGE_AMPS,
+    suffix="charge_amps_telemetry",
+    key="charger_current",
+    device_class=SensorDeviceClass.CURRENT,
+    unit=UnitOfElectricCurrent.AMPERE,
+    precision=0,
+)
+
 
 def _session_energy_sensor(**kwargs: Any) -> type[_BaseTelemetrySensor]:
     """A per-session energy-added sensor that never dips within a session.
