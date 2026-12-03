@@ -32,7 +32,7 @@ from the catalog adds one more sensor (see [Choosing signals](#choosing-signals)
 | Platform | Count | Examples |
 | --- | --- | --- |
 | `device_tracker` | 2 | Location, Route (active nav destination) |
-| `sensor` | 31 | Speed, State of charge, Charging state, Inside temperature, Motor stator temperatures, Signals received |
+| `sensor` | 33 | Speed, State of charge, Charging state, Inside temperature, Motor stator temperatures, Signals received |
 | `binary_sensor` | 15 | Doors ×6, Windows ×4, Lock, Charge port door, Charge cable, Charging, User present |
 
 <details>
@@ -47,7 +47,8 @@ from the catalog adds one more sensor (see [Choosing signals](#choosing-signals)
   Rated range
 * *Charging*: Charging state, AC charging power, DC charging power,
   AC charge energy added, DC charge energy added, Fast charger type,
-  Charging cable, Charge limit, Time to full charge
+  Charging cable, Charge limit, Time to full charge, Charger voltage\*,
+  Charger current\*
 * *Climate*: Inside temperature, Outside temperature
 * *Software update*: Software version, Software update download,
   Software update install
@@ -65,6 +66,11 @@ Tesla streams no "FSD engaged" signal, so this counter rising while the car
 moves is the way to tell FSD is driving. Tesla only streams it in whole-mile
 steps (a required `minimum_delta` of 1), so it moves once per FSD mile. It
 stays unknown on cars without FSD.
+
+\* Off by default: these stay unavailable until you give `ChargerVoltage` /
+`ChargeAmps` an interval under *Charging* in the options (see
+[Choosing signals](#choosing-signals)). Both jitter for the whole of an AC
+charge, so each costs about one signal per interval while charging.
 
 Rear-wheel-drive cars only report the rear drive unit, so *Front motor stator
 temperature* stays unknown on them.
@@ -266,6 +272,9 @@ update or restart is needed, and saving re-pushes the config to the car.
 * **Retune**: each signal's value is the minimum number of seconds between
   updates. Tesla sends a signal when it changes, and no more often than that.
 * **Disable**: set a signal to `0`.
+* **Enable an off-by-default signal**: `ChargerVoltage` and `ChargeAmps` sit
+  under *Charging* at `0`. Give one an interval (for example `60`) to stream
+  it into its *Charger voltage* / *Charger current* sensor.
 * **Add**: under *Add signals from the full Tesla catalog*, pick any signal.
   It streams at 60 s, and its interval then appears under *Additional signals*.
 

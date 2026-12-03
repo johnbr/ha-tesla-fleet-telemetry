@@ -39,6 +39,8 @@ SIGNAL_CHARGING_CABLE_TYPE = "ChargingCableType"
 SIGNAL_CHARGE_LIMIT_SOC = "ChargeLimitSoc"
 SIGNAL_TIME_TO_FULL_CHARGE = "TimeToFullCharge"
 SIGNAL_CHARGE_PORT_DOOR_OPEN = "ChargePortDoorOpen"
+SIGNAL_CHARGER_VOLTAGE = "ChargerVoltage"
+SIGNAL_CHARGE_AMPS = "ChargeAmps"
 # ----- Climate / cabin -----
 SIGNAL_INSIDE_TEMP = "InsideTemp"
 SIGNAL_OUTSIDE_TEMP = "OutsideTemp"
@@ -147,6 +149,20 @@ DEFAULT_INTERVALS_SECONDS: dict[str, int] = {
     SIGNAL_MODULE_TEMP_MIN: 30,
 }
 
+# Curated signals that are OFF unless the user gives them an interval in the
+# options flow. They sit in a SIGNAL_CATEGORIES section (so they're one number
+# away from enabled, with a purpose-built entity) but are never pushed by
+# default. Charger voltage and current were default-on until v0.4.0 and were
+# dropped for churn: both jitter for the whole of an AC session, so each costs
+# a signal per interval while charging — and the polled integration already
+# reports them, just up to a poll late.
+OFF_BY_DEFAULT_SIGNALS: frozenset[str] = frozenset(
+    {
+        SIGNAL_CHARGER_VOLTAGE,
+        SIGNAL_CHARGE_AMPS,
+    }
+)
+
 # Per-field ``minimum_delta`` sent alongside the interval. Tesla REJECTS the
 # whole fleet_telemetry_config (HTTP 400, every field) when a field that
 # requires one is pushed without it — so a missing entry here doesn't just
@@ -158,8 +174,9 @@ FIELD_MINIMUM_DELTAS: dict[str, float] = {
 }
 
 # Curated grouping of the default signals into collapsible sections for the
-# options flow. Every key of DEFAULT_INTERVALS_SECONDS must appear in exactly
-# one category (guarded by tests/test_signals.py). Signals the user adds from
+# options flow. Every key of DEFAULT_INTERVALS_SECONDS and every
+# OFF_BY_DEFAULT_SIGNALS member must appear in exactly one category (guarded
+# by tests/test_signals.py). Signals the user adds from
 # the full Tesla catalog that aren't listed here surface under a synthetic
 # "Additional signals" section instead.
 SIGNAL_CATEGORIES: dict[str, list[str]] = {
@@ -191,6 +208,8 @@ SIGNAL_CATEGORIES: dict[str, list[str]] = {
         SIGNAL_CHARGE_LIMIT_SOC,
         SIGNAL_TIME_TO_FULL_CHARGE,
         SIGNAL_CHARGE_PORT_DOOR_OPEN,
+        SIGNAL_CHARGER_VOLTAGE,
+        SIGNAL_CHARGE_AMPS,
     ],
     "climate": [
         SIGNAL_INSIDE_TEMP,

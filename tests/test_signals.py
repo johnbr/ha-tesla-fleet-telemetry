@@ -110,10 +110,36 @@ def test_every_default_signal_is_in_exactly_one_category() -> None:
             counts[sig] = counts.get(sig, 0) + 1
     # No signal appears in two categories.
     assert [s for s, c in counts.items() if c > 1] == []
-    # Every default signal is placed in a category (so it's editable in the UI).
-    assert set(const.DEFAULT_INTERVALS_SECONDS) - set(counts) == set()
-    # And categories don't list phantom signals absent from the defaults.
-    assert set(counts) - set(const.DEFAULT_INTERVALS_SECONDS) == set()
+    curated = set(const.DEFAULT_INTERVALS_SECONDS) | const.OFF_BY_DEFAULT_SIGNALS
+    # Every default and off-by-default signal is placed in a category (so it's
+    # editable in the UI).
+    assert curated - set(counts) == set()
+    # And categories don't list phantom signals that are neither.
+    assert set(counts) - curated == set()
+
+
+def test_off_by_default_signals_are_not_pushed_until_given_an_interval() -> None:
+    off = const.OFF_BY_DEFAULT_SIGNALS
+    assert off, "nothing to test"
+    # Never in the default set, so an untouched entry doesn't stream them.
+    assert off.isdisjoint(const.DEFAULT_INTERVALS_SECONDS)
+    assert off.isdisjoint(signals.resolve_effective_intervals(_entry()))
+    # A positive interval from the options form turns one on.
+    entry = _entry(options={const.CONF_SIGNAL_OVERRIDES: {"ChargerVoltage": 60}})
+    assert signals.resolve_effective_intervals(entry)["ChargerVoltage"] == 60
+    # They're curated: no generic entity, and not offered in the add picker.
+    assert signals.additional_signals(entry) == []
+
+
+def test_off_by_default_signal_left_at_zero_stores_no_override() -> None:
+    form = _form_from({})
+    assert form["charging"]["ChargerVoltage"] == 0
+    assert form["charging"]["ChargeAmps"] == 0
+    options = signals.parse_options_input(_entry(), form)
+    assert options[const.CONF_SIGNAL_OVERRIDES] == {}
+    form["charging"]["ChargeAmps"] = 30
+    options = signals.parse_options_input(_entry(), form)
+    assert options[const.CONF_SIGNAL_OVERRIDES] == {"ChargeAmps": 30}
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +205,7 @@ def test_all_catalog_signals_from_proto() -> None:
     assert "Odometer" in catalog
     # Every curated default is a real catalog signal.
     assert set(const.DEFAULT_INTERVALS_SECONDS) <= set(catalog)
+    assert const.OFF_BY_DEFAULT_SIGNALS <= set(catalog)
     assert len(catalog) > 200  # the full Field enum, not just the curated set
 
 

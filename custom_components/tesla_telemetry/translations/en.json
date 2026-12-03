@@ -174,6 +174,12 @@
       "dc_charging_power": {
         "name": "DC charging power"
       },
+      "charger_voltage": {
+        "name": "Charger voltage"
+      },
+      "charger_current": {
+        "name": "Charger current"
+      },
       "ac_charging_energy_in": {
         "name": "AC charge energy added"
       },
