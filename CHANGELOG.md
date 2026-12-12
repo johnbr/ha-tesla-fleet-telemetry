@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.16.0...v0.16.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* run TeslaMate bridge tasks as HA background tasks ([#68](https://github.com/johnbr/ha-tesla-fleet-telemetry/issues/68)) ([13518c0](https://github.com/johnbr/ha-tesla-fleet-telemetry/commit/13518c01a328f7feacf20a3890873515279990fe))
+
 ## [0.16.0](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.15.1...v0.16.0) (2026-12-03)
 
 
