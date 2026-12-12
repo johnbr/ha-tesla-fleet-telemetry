@@ -190,3 +190,49 @@ def test_unregistering_twice_is_a_no_op():
     hub.unregister(client)
 
     assert VIN not in hub._clients
+
+
+def test_register_schedules_writer_and_heartbeat_as_background_tasks():
+    # A client that connects before HA finishes bootstrapping must not hold up
+    # startup: async_create_task() blocks async_block_till_done() until HA's
+    # 300 s bootstrap timeout fires, whereas async_create_background_task()
+    # does not.
+    foreground: list[object] = []
+    background: list[tuple[object, str]] = []
+
+    class _Task:
+        def __init__(self) -> None:
+            self.cancelled = False
+
+        def cancel(self) -> None:
+            self.cancelled = True
+
+    class _Hass:
+        def async_create_task(self, target, *args, **kwargs):
+            target.close()
+            foreground.append(target)
+            return _Task()
+
+        def async_create_background_task(
+            self, target, name: str, eager_start: bool = True
+        ):
+            target.close()
+            background.append((target, name))
+            return _Task()
+
+    hub = bridge.TeslaMateStreamHub(_Hass())
+    client = bridge._Client(
+        ws=object(), vin=VIN, row=protocol.StreamRow(columns=("soc",), tag=VID)
+    )
+
+    hub.register(client)
+
+    assert foreground == []
+    assert len(background) == 2
+    assert all(isinstance(name, str) and name for _, name in background)
+    assert client.writer is not None
+    assert client.heartbeat is not None
+
+    hub.unregister(client)
+    assert client.writer.cancelled
+    assert client.heartbeat.cancelled

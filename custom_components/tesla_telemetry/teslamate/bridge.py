@@ -83,8 +83,17 @@ class TeslaMateStreamHub:
 
     def register(self, client: _Client) -> None:
         self._clients[client.vin].add(client)
-        client.writer = self.hass.async_create_task(self._drain(client))
-        client.heartbeat = self.hass.async_create_task(self._heartbeat(client))
+        # Background tasks: both loops run for the life of the socket, so
+        # async_create_task() would block HA's bootstrap async_block_till_done()
+        # until its 300 s timeout whenever TeslaMate connects during startup.
+        client.writer = self.hass.async_create_background_task(
+            self._drain(client),
+            name=f"tesla_telemetry_teslamate_drain_{client.vin}",
+        )
+        client.heartbeat = self.hass.async_create_background_task(
+            self._heartbeat(client),
+            name=f"tesla_telemetry_teslamate_heartbeat_{client.vin}",
+        )
         _LOGGER.info(
             "tesla_telemetry: teslamate subscribed to vin=%s columns=%s",
             client.vin,
