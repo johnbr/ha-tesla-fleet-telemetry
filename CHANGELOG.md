@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.16.1...v0.16.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* decode the vehicle's errors topic and log what it reports ([#73](https://github.com/johnbr/ha-tesla-fleet-telemetry/issues/73)) ([5146c50](https://github.com/johnbr/ha-tesla-fleet-telemetry/commit/5146c50ea4330145ca5e4ce4d2510e8dfc331fde)), closes [#72](https://github.com/johnbr/ha-tesla-fleet-telemetry/issues/72)
+
 ## [0.16.1](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.16.0...v0.16.1) (2026-12-12)
 
 
