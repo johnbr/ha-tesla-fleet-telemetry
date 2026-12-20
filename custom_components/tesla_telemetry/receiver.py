@@ -32,11 +32,13 @@ from .const import (
 )
 from .proto import tesla_envelope_generated as fbgen
 from .proto import vehicle_data_pb2 as vdp
+from .vehicle_errors import ErrorLogger
 
 if TYPE_CHECKING:
     from .coordinator import TeslaTelemetryCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+_ERROR_LOGGER = ErrorLogger()
 
 
 class TeslaTelemetryView(HomeAssistantView):
@@ -153,9 +155,11 @@ def _process_envelope(
 
     if topic == "V":
         _dispatch_vehicle_data(inner, coordinator)
+    elif topic == "errors":
+        _ERROR_LOGGER.handle(inner, coordinator.vin)
     else:
-        # alerts / errors / connectivity / metrics — out of scope-1; ack and
-        # drop until the corresponding entity classes land.
+        # alerts / connectivity / metrics — ack and drop until the
+        # corresponding entity classes land.
         _LOGGER.debug(
             "tesla_telemetry: topic %s not handled (size=%d)", topic, len(inner)
         )
