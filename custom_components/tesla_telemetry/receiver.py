@@ -156,7 +156,7 @@ def _process_envelope(
     if topic == "V":
         _dispatch_vehicle_data(inner, coordinator)
     elif topic == "errors":
-        _ERROR_LOGGER.handle(inner, coordinator.vin)
+        _ERROR_LOGGER.handle(inner, coordinator.vin, coordinator.signal_counts)
     else:
         # alerts / connectivity / metrics — ack and drop until the
         # corresponding entity classes land.

@@ -158,3 +158,73 @@ def test_forgets_stale_errors_past_the_cap() -> None:
     now[0] += 11
     logger.handle(_payload(("fresh", {}, "")), VIN)
     assert len(logger._last) == 1
+
+
+def _unsupported(field: str) -> bytes:
+    return _payload(
+        ("unsupported_field", {"field_name": field, "name": "client-id"}, "")
+    )
+
+
+def test_unsupported_but_streamed_field_is_info_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A 2016 Model S reports RouteLine unsupported on every config push while
+    # streaming it; that report must not warn.
+    logger = ve.ErrorLogger(clock=lambda: 0.0)
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    for _ in range(3):
+        logger.handle(_unsupported("RouteLine"), VIN, {"RouteLine"})
+    levels = [r.levelno for r in caplog.records]
+    assert logging.WARNING not in levels
+    assert levels.count(logging.INFO) == 1
+    [info] = [r for r in caplog.records if r.levelno == logging.INFO]
+    assert "RouteLine" in info.getMessage()
+    assert "streaming" in info.getMessage()
+
+
+def test_unsupported_field_never_received_still_warns(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    logger = ve.ErrorLogger(clock=lambda: 0.0)
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    logger.handle(_unsupported("ChargeAmps"), VIN, {"RouteLine"})
+    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert "ChargeAmps" in warning.getMessage()
+
+
+def test_unsupported_field_warns_until_it_streams(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # After a restart the error can beat the first sample; once the field
+    # arrives, later reports drop to INFO.
+    logger = ve.ErrorLogger(clock=lambda: 0.0)
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    received: set[str] = set()
+    logger.handle(_unsupported("RouteLine"), VIN, received)
+    received.add("RouteLine")
+    logger.handle(_unsupported("RouteLine"), VIN, received)
+    levels = [r.levelno for r in caplog.records]
+    assert levels.count(logging.WARNING) == 1
+    assert levels.count(logging.INFO) == 1
+
+
+def test_streamed_note_is_per_vehicle(caplog: pytest.LogCaptureFixture) -> None:
+    logger = ve.ErrorLogger(clock=lambda: 0.0)
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    logger.handle(_unsupported("RouteLine"), VIN, {"RouteLine"})
+    logger.handle(_unsupported("RouteLine"), "5YJSA1E40GF000002", {"RouteLine"})
+    assert sum(r.levelno == logging.INFO for r in caplog.records) == 2
+
+
+def test_other_errors_on_streamed_field_still_warn(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    logger = ve.ErrorLogger(clock=lambda: 0.0)
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    logger.handle(
+        _payload(("stream_error", {"field_name": "RouteLine"}, "")),
+        VIN,
+        {"RouteLine"},
+    )
+    assert sum(r.levelno == logging.WARNING for r in caplog.records) == 1

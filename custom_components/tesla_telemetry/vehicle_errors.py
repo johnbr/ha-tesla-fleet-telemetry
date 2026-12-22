@@ -19,13 +19,21 @@ user needs (which field, which setting): two errors with the same name but
 different tags are two problems. Payloads that cannot be decoded are limited
 the same way.
 
+Some cars report a field as unsupported while streaming it anyway: a 2016
+Model S says ``unsupported_field`` for ``RouteLine`` on every config push yet
+sends the route in its own protobuf form. Such a warning is wrong on its face,
+so :meth:`ErrorLogger.handle` takes the signals already received, and an
+``unsupported_field`` for one of them is logged once at INFO, noting the
+contradiction, and at DEBUG after that. A field the car has never sent still
+warns.
+
 Kept free of Home Assistant imports so the tests can load it on its own.
 """
 from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass
 
 from .proto import vehicle_error_pb2 as vep
@@ -39,6 +47,8 @@ _MAX_TAGS = 16
 # Past this many remembered errors, ones not warned about within the interval
 # are forgotten, so a car that invents names cannot grow the table forever.
 _MAX_KEYS = 256
+_UNSUPPORTED_FIELD = "unsupported_field"
+_FIELD_TAG = "field_name"
 
 
 @dataclass(frozen=True)
@@ -95,6 +105,9 @@ class ErrorLogger:
         self._clock = clock
         # (vin, name, tags) -> (monotonic time of the last WARNING, repeats since)
         self._last: dict[_Key, tuple[float, int]] = {}
+        # (vin, field) pairs already noted as "unsupported but streamed".
+        # Bounded: a field is added only once it has actually been received.
+        self._streamed_noted: set[tuple[str, str]] = set()
 
     def _admit(self, key: _Key, now: float) -> int | None:
         """Repeats since the last WARNING if ``key`` should warn now, else None."""
@@ -113,7 +126,42 @@ class ErrorLogger:
     def _repeats(count: int) -> str:
         return f" ({count} repeat(s) since the last warning)" if count else ""
 
-    def handle(self, inner: bytes, vin: str) -> None:
+    def _streamed_unsupported(
+        self, err: DecodedError, vin: str, received: Container[str]
+    ) -> bool:
+        """Log, and return True, if ``err`` calls a streamed field unsupported."""
+        if err.name != _UNSUPPORTED_FIELD:
+            return False
+        field = err.tags.get(_FIELD_TAG)
+        if not field or field not in received:
+            return False
+        key = (vin, field)
+        if key in self._streamed_noted:
+            _LOGGER.debug(
+                "tesla_telemetry: vehicle again reports %s unsupported "
+                "(still streaming it) tags=%s",
+                field,
+                err.tags,
+            )
+        else:
+            self._streamed_noted.add(key)
+            _LOGGER.info(
+                "tesla_telemetry: vehicle reports %s as unsupported but is "
+                "streaming it; ignoring the report (tags=%s)",
+                field,
+                err.tags,
+            )
+        return True
+
+    def handle(
+        self, inner: bytes, vin: str, received: Container[str] = ()
+    ) -> None:
+        """Log the errors in ``inner``.
+
+        ``received`` holds the names of the signals this vehicle has sent
+        since start-up; an ``unsupported_field`` naming one of them is not
+        warned about.
+        """
         now = self._clock()
         try:
             errors = decode_errors(inner, vin)
@@ -131,6 +179,8 @@ class ErrorLogger:
             _LOGGER.debug("tesla_telemetry: empty errors payload")
             return
         for err in errors:
+            if self._streamed_unsupported(err, vin, received):
+                continue
             repeats = self._admit((vin, err.name, tuple(err.tags.items())), now)
             if repeats is None:
                 _LOGGER.debug(
