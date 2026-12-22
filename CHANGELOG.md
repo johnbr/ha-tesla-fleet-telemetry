@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.3](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.16.2...v0.16.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* don't warn when the vehicle calls a streamed field unsupported ([#75](https://github.com/johnbr/ha-tesla-fleet-telemetry/issues/75)) ([8394f7c](https://github.com/johnbr/ha-tesla-fleet-telemetry/commit/8394f7c1842072bedb6b4b3ef6bb873ebb359630))
+
 ## [0.16.2](https://github.com/johnbr/ha-tesla-fleet-telemetry/compare/v0.16.1...v0.16.2) (2026-12-20)
 
 
