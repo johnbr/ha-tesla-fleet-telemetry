@@ -309,7 +309,11 @@ Notes:
 * **Older and newer vehicles**: support differs by model year and firmware.
   Pre-2021 Model S/X may never report some catalog signals; their sensors
   stay `unknown`, and that costs nothing. If Tesla rejects the whole config
-  for a vehicle (e.g. `unsupported_firmware`), a warning is logged.
+  for a vehicle (e.g. `unsupported_firmware`), a warning is logged. The car
+  also reports a single field it can't stream (`unsupported_field`) as a
+  warning. Some cars report a field that way while streaming it anyway: a
+  2016 Model S does this for `RouteLine`. When the field has already
+  arrived, the report is logged once at INFO and not as a warning.
 * Signals are chosen per vehicle, so each car can stream a different set.
 
 ## Multiple vehicles
